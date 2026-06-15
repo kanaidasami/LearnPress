@@ -1,0 +1,84 @@
+// Buy Now Button - LearnPress WooCommerce Direct Checkout
+add_action('wp_footer', 'custom_learnpress_buy_now_button');
+function custom_learnpress_buy_now_button() {
+    if (!is_singular('lp_course')) return;
+    ?>
+    <script>
+    jQuery(document).ready(function($) {
+        // course-via-product div থেকে product link ধরো
+        var $productLink = $('.course-via-product .learn-press-message ul li a');
+        
+        if ($productLink.length === 0) return;
+
+        var productUrl = $productLink.attr('href');
+        var productTitle = $productLink.text().trim();
+
+        // Buy Now বাটন inject করো
+        var buyNowBtn = '<a href="#" class="lp-buy-now-btn" data-product-url="' + productUrl + '">Buy Course</a>';
+        $('.course-via-product').append(buyNowBtn);
+
+        // Click handler
+        $(document).on('click', '.lp-buy-now-btn', function(e) {
+            e.preventDefault();
+            var url = $(this).data('product-url');
+
+            // Product ID বের করো AJAX দিয়ে, তারপর add-to-cart + redirect
+            $.ajax({
+                url: '<?php echo admin_url('admin-ajax.php'); ?>',
+                type: 'POST',
+                data: {
+                    action: 'get_product_id_from_url',
+                    product_url: url,
+                    nonce: '<?php echo wp_create_nonce('buy_now_nonce'); ?>'
+                },
+                success: function(response) {
+                    if (response.success && response.data.product_id) {
+                        var productId = response.data.product_id;
+                        // Add to cart + checkout redirect
+                        window.location.href = '<?php echo wc_get_checkout_url(); ?>?add-to-cart=' + productId;
+                    }
+                }
+            });
+        });
+    });
+    </script>
+
+    <style>
+    .lp-buy-now-btn {
+        display: inline-block;
+        margin-top: 12px;
+        padding: 12px 28px;
+        background-color: #2563EB;
+        color: #fff !important;
+        border-radius: 30px;
+        font-family: 'DM Sans', sans-serif;
+        font-weight: 600;
+        font-size: 15px;
+        text-decoration: none;
+        cursor: pointer;
+        transition: opacity 0.2s ease;
+		width:100%;
+		text-align: center;
+    }
+    .lp-buy-now-btn:hover {
+        opacity: 0.85;
+    }
+    </style>
+    <?php
+}
+
+// AJAX: Product URL থেকে Product ID বের করো
+add_action('wp_ajax_get_product_id_from_url', 'ajax_get_product_id_from_url');
+add_action('wp_ajax_nopriv_get_product_id_from_url', 'ajax_get_product_id_from_url');
+function ajax_get_product_id_from_url() {
+    check_ajax_referer('buy_now_nonce', 'nonce');
+    
+    $product_url = sanitize_text_field($_POST['product_url']);
+    $product_id = url_to_postid($product_url);
+    
+    if ($product_id && get_post_type($product_id) === 'product') {
+        wp_send_json_success(['product_id' => $product_id]);
+    } else {
+        wp_send_json_error(['message' => 'Product not found']);
+    }
+}
